@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auditoria de Estoque · MGN FIBRA</title>
+<meta name="claude:search" content="Painel de auditoria de estoque por organizador. Importa o relatório Local Atual dos Produtos do SGP em PDF, lista os itens e permite marcar cada um como conferido, com busca por nome, MAC ou serial. No fim gera um TXT com os itens faltando. Visual preto e vermelho.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de chão de estoque, direta, contraste alto
+   IDEA: etiqueta de conferência — cada item é uma etiqueta que sai da lista quando conferida
+   PICTURE: a própria lista de itens com contador grande do organizador
+   COLOUR and TYPE: preto, vermelho MGN #ED1C24, branco; Archivo larga e pesada
+   LAYOUT: topo com organizador + progresso, barra da lupa fixa, lista em uma coluna */
+:root{color-scheme:dark;--bg:#000;--card:#111;--line:#2a2a2a;--ink:#fff;--mute:#9a9a9a;--red:#ED1C24;--red2:#ff4b52;--ok:#2fd27a;--g1:#D9D9D9;--g2:#4A4A4A}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red2);outline-offset:2px}
+.wrap{max-width:900px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:radial-gradient(120% 140% at 100% 0,#3a0306 0,#000 60%);border-bottom:2px solid var(--red);padding:20px 0 22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-stretch:118%;letter-spacing:.02em}
+.brand b{color:var(--red);text-shadow:0 0 14px rgba(237,28,36,.7)}
+.brand span{color:var(--mute);font-weight:500;font-stretch:100%;font-size:14px}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end;margin-top:18px}
+.org{font-size:clamp(34px,7vw,52px);line-height:1.02;font-weight:900;font-stretch:120%;margin:0;text-wrap:balance}
+.org small{display:block;font-size:14px;font-weight:500;font-stretch:100%;color:var(--mute);margin-top:6px}
+.cnt{text-align:right}
+.cnt .n{font-size:clamp(30px,6vw,46px);font-weight:900;line-height:1;white-space:nowrap}
+.cnt .n i{font-style:normal;color:var(--mute);font-size:.5em}
+.cnt .l{color:var(--mute);font-size:13px}
+.bar{height:10px;background:#1c1c1c;border-radius:99px;margin-top:16px;overflow:hidden}
+.bar div{height:100%;width:0;background:linear-gradient(90deg,var(--red),var(--red2));box-shadow:0 0 12px var(--red);transition:width .3s}
+@media(max-width:560px){.head{grid-template-columns:1fr}.cnt{text-align:left}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><b>MGN FIBRA</b><span>Auditoria de estoque</span></div>
+    <div class="head">
+      <h1 class="org" id="org">Nenhum organizador<small id="orgSub">Importe o relatório do SGP para começar</small></h1>
+      <div class="cnt"><div class="n" id="cntN">0<i> / 0</i></div><div class="l">unidades conferidas</div></div>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+  </div>
+</header>
+
+<style>
+.drop{margin:28px 0;border:2px dashed var(--g2);border-radius:16px;padding:36px 20px;text-align:center;transition:.2s}
+.drop.on{border-color:var(--red);background:#1a0204}
+.drop h2{margin:0 0 6px;font-size:24px;font-weight:800}
+.drop p{margin:0 0 18px;color:var(--mute)}
+.btnR{background:var(--red);color:#fff;box-shadow:0 0 18px rgba(237,28,36,.45)}
+.btnG{background:#1d1d1d;color:#fff;border:1px solid var(--line)}
+.err{color:var(--red2);margin-top:12px}
+</style>
+<main class="wrap">
+  <section class="drop" id="drop">
+    <h2>Importar relatório do SGP</h2>
+    <p>PDF "Relatório - Local Atual dos Produtos" de um organizador. Arraste aqui ou escolha o arquivo.</p>
+    <button class="btnR" id="pick">Escolher PDF</button>
+    <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+    <div class="err" id="err"></div>
+  </section>
+
+<style>
+.tools{position:sticky;top:0;z-index:5;background:rgba(0,0,0,.92);backdrop-filter:blur(6px);padding:12px 0;display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.search{flex:1 1 260px;display:flex;align-items:center;gap:8px;background:#141414;border:2px solid var(--g2);border-radius:12px;padding:0 12px}
+.search:focus-within{border-color:var(--red);box-shadow:0 0 14px rgba(237,28,36,.35)}
+.search svg{flex:none}
+.search input{flex:1;background:none;border:0;outline:0;min-height:48px;font-size:17px}
+.hint{color:var(--mute);font-size:13px;margin:8px 0 0}
+</style>
+  <div id="app" hidden>
+    <div class="tools">
+      <label class="search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ED1C24" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+        <input id="q" type="search" placeholder="Buscar produto, MAC ou serial" autocomplete="off"></label>
+      <button class="btnR" id="txt">Gerar TXT de faltantes</button>
+      <button class="btnG" id="reset">Nova auditoria</button>
+    </div>
+    <p class="hint">Dica: com leitor de código de barras, bipe o MAC/serial na lupa — ao dar Enter o item é marcado sozinho.</p>
+
+<style>
+.list{display:grid;gap:10px;margin:14px 0 28px}
+.it{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--red);border-radius:12px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;animation:in .25s}
+.it.part{border-left-color:#f5a623}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.it.out{opacity:0;transform:translateX(40px);transition:.25s}
+.nm{font-weight:800;font-size:17px;line-height:1.25}
+.meta{color:var(--mute);font-size:13px;margin-top:4px}
+.meta b{color:var(--ink)}
+.act{display:flex;align-items:center;gap:6px}
+.step{width:44px;padding:0;background:#1d1d1d;border:1px solid var(--line);font-size:22px}
+.qn{min-width:64px;text-align:center;font-weight:900;font-size:20px;white-space:nowrap}
+.qn i{font-style:normal;color:var(--mute);font-size:14px}
+.ok{background:var(--ok);color:#00170a;min-width:72px}
+.units{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.u{min-height:38px;padding:0 12px;background:#1a1a1a;border:1px solid var(--g2);border-radius:8px;font-weight:600;font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.u.on{background:#0d2a19;border-color:var(--ok);color:var(--ok);text-decoration:line-through}
+.empty{color:var(--mute);text-align:center;padding:30px 0}
+mark{background:var(--red);color:#fff;border-radius:3px;padding:0 2px}
+@media(max-width:560px){.it{grid-template-columns:1fr}.act{justify-content:space-between}.ok{flex:1}}
+details.done{margin:0 0 40px;border-top:1px solid var(--line);padding-top:12px}
+details.done summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center;color:var(--ok)}
+.dl{display:grid;gap:6px;margin-top:8px}
+.dr{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0b0b0b;border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 12px;color:var(--mute);text-decoration:line-through}
+.dr button{text-decoration:none;min-height:38px;background:#1d1d1d;border:1px solid var(--line);font-size:14px}
+</style>
+    <div class="list" id="list"></div>
+    <details class="done" id="done"><summary id="doneT">Conferidos (0)</summary><div class="dl" id="dl"></div></details>
+  </div>
+</main>
+
+<style>
+.toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,120px);background:#1d1d1d;border:1px solid var(--red);border-radius:12px;padding:8px 8px 8px 16px;display:flex;gap:12px;align-items:center;transition:.25s;z-index:20;max-width:92vw}
+.toast.on{transform:translate(-50%,0)}
+.toast button{background:var(--red);color:#fff;min-height:38px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;place-items:center;z-index:30;padding:16px}
+.modal.on{display:grid}
+.box{background:#0e0e0e;border:1px solid var(--red);border-radius:16px;padding:20px;width:min(640px,100%);max-height:90vh;display:flex;flex-direction:column;gap:12px}
+.box h3{margin:0;font-size:22px}
+.box pre{margin:0;background:#000;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;white-space:pre-wrap;font-size:14px;flex:1}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+</style>
+<div class="toast" id="toast"><span id="toastT"></span><button id="undo">Desfazer</button></div>
+<div class="modal" id="modal"><div class="box">
+  <h3 id="mT">Faltantes</h3><pre id="mP"></pre>
+  <div class="row"><button class="btnG" id="mClose">Fechar</button><button class="btnG" id="mCopy">Copiar</button><button class="btnR" id="mDown">Baixar TXT</button></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+/*PARSER-START*/
+function parseSGP(pages){
+  // pages: array de arrays de {x,y,s}. Páginas sem cabeçalho usam as colunas da anterior.
+  const recs=[];const meta={};let cols=null;
+  for(const items of pages){
+    const H={};for(const i of items){const s=i.s.trim();
+      if(/^Estoque:$/i.test(s))H.est=i.x;else if(/^Produto:$/i.test(s))H.prod=i.x;else if(/^NCM:$/i.test(s))H.ncm=i.x;
+      else if(/^Mov\. de Entrada/i.test(s))H.ent=i.x;else if(/^Mov\. de sa/i.test(s))H.sai=i.x;
+      else if(/^Estoque atual/i.test(s))H.atual=i.x;else if(/^Refer/i.test(s))H.ref=i.x;
+      const u=s.match(/^Usu[aá]rio:\s*(.+)$/i);if(u)meta.user=u[1];}
+    let top=Infinity;
+    if(H.est!=null&&H.prod!=null&&H.atual!=null){cols=Object.entries(H).sort((a,b)=>a[1]-b[1]);top=items.find(i=>/^Produto:$/i.test(i.s.trim())).y-1}
+    if(!cols)continue;
+    const colOf=x=>{let c=cols[0][0];for(const [k,v] of cols)if(x>=v-4)c=k;return c};
+    const body=items.filter(i=>i.y<top&&i.s.trim()).sort((a,b)=>b.y-a.y||a.x-b.x);
+    const lines=[];for(const i of body){const l=lines[lines.length-1];if(l&&Math.abs(l.y-i.y)<2)l.it.push(i);else lines.push({y:i.y,it:[i]})}
+    let lastRefY=null;
+    for(const l of lines){
+      const txt=l.it.map(i=>i.s.trim()).join(' ');
+      if(/Total de registros/i.test(txt))return{meta,recs};
+      if(/^P[aá]gina \d+ de \d+$/i.test(txt))continue;
+      const r={};for(const i of l.it){const c=colOf(i.x);r[c]=(r[c]?r[c]+' ':'')+i.s.trim()}
+      let p;
+      if(r.est){p={est:r.est,prod:r.prod||'',refs:[],qtd:parseInt((r.atual||'0').replace(/\D/g,''))||0};recs.push(p);lastRefY=null}
+      else{p=recs[recs.length-1];if(!p)continue;if(r.prod)p.prod+=' '+r.prod}
+      if(r.ref){
+        // linha quebrada (espaçamento ~12) = continuação do mesmo MAC/serial; espaçamento maior = nova unidade
+        if(lastRefY!=null&&lastRefY-l.y<13.5&&p.refs.length)p.refs[p.refs.length-1]+=r.ref;else p.refs.push(r.ref);
+        lastRefY=l.y;
+      }
+    }
+  }
+  return {meta,recs};
+}
+function unitsFromRef(refs,qtd){
+  const t=refs.filter(s=>s.replace(/[^0-9a-z]/gi,'').length>=8&&/\d/.test(s));
+  return t.length&&(qtd>1||t.length===qtd)?t:[];
+}
+/*PARSER-END*/
+{
+const $=id=>document.getElementById(id);
+let S=null,last=null,qv='';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[:\-\.\s]/g,'');
+const key=()=>'mgn-audit:'+S.est;
+const save=()=>{try{localStorage.setItem(key(),JSON.stringify(S));localStorage.setItem('mgn-audit:last',S.est)}catch(e){}};
+const orgName=e=>{const m=e.match(/ORG\.?\s*(.+)$/i);return m?'Organizador '+m[1].trim():e};
+
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+async function readPdf(f){
+  $('err').textContent='Lendo relatório…';
+  try{
+    const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const pages=[];
+    for(let n=1;n<=doc.numPages;n++){const tc=await (await doc.getPage(n)).getTextContent();pages.push(tc.items.map(i=>({x:i.transform[4],y:i.transform[5],s:i.str})))}
+    const {meta,recs}=parseSGP(pages);
+    if(!recs.length)throw new Error('Não encontrei itens. Confira se é o relatório "Local Atual dos Produtos".');
+    const est=recs[0].est;
+    let saved=null;try{saved=JSON.parse(localStorage.getItem('mgn-audit:'+est)||'null')}catch(e){}
+    if(saved&&saved.items&&saved.items.some(i=>i.found>0)&&saved.items.length===recs.length&&await ask('Já existe uma auditoria em andamento deste organizador. Continuar de onde parou?')){S=saved}
+    else S={est,user:meta.user||'',start:Date.now(),items:recs.map((r,i)=>{const u=unitsFromRef(r.refs,r.qtd);return{id:i,prod:r.prod,ref:u.length?'':r.refs.join(' '),qtd:r.qtd,found:0,units:u.map(m=>({m,on:false}))}})};
+    $('err').textContent='';save();show();
+  }catch(e){$('err').textContent=e.message||'Erro ao ler o PDF.'}
+}
+function ask(msg){return new Promise(res=>{$('mT').textContent='Auditoria em andamento';$('mP').textContent=msg;$('mDown').textContent='Continuar';$('mCopy').hidden=true;$('mClose').textContent='Começar do zero';$('modal').classList.add('on');
+  $('mDown').onclick=()=>{close();res(true)};$('mClose').onclick=()=>{close();res(false)}})}
+function close(){$('modal').classList.remove('on');$('mCopy').hidden=false;$('mDown').textContent='Baixar TXT';$('mClose').textContent='Fechar';$('mClose').onclick=close;$('mDown').onclick=down}
+
+const doneOf=i=>i.found>=i.qtd;
+const parts=m=>{const ps=m.split('-');const mac=ps.find(x=>/^[0-9a-f]{12}$/i.test(x));const sn=ps.filter(x=>x!==mac).join('-');return{mac:mac||'',sn:mac?sn:m}};
+const unitTxt=m=>{const {mac,sn}=parts(m);return mac?(sn?mac+' | SN: '+sn:mac):'SN: '+sn};
+function show(){$('drop').hidden=true;$('app').hidden=false;render()}
+function hl(t){if(!qv)return esc(t);const i=norm(t).indexOf(norm(qv));if(i<0||/[:\-\.\s]/.test(t))return esc(t);return esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+qv.length))+'</mark>'+esc(t.slice(i+qv.length))}
+const match=i=>!qv||norm(i.prod+' '+i.ref+' '+i.units.map(u=>u.m).join(' ')).includes(norm(qv));
+function render(){
+  $('org').firstChild.textContent=orgName(S.est);
+  $('orgSub').textContent=S.est+(S.user?' · Relatório SGP: '+S.user:'');
+  const tot=S.items.reduce((a,i)=>a+i.qtd,0),f=S.items.reduce((a,i)=>a+Math.min(i.found,i.qtd),0);
+  $('cntN').innerHTML=f+'<i> / '+tot+'</i>';$('bar').style.width=(tot?f/tot*100:0)+'%';
+  const pend=S.items.filter(i=>!doneOf(i)&&match(i));
+  $('list').innerHTML=pend.length?pend.map(i=>`<div class="it${i.found?' part':''}" data-id="${i.id}">
+    <div><div class="nm">${hl(i.prod)}</div><div class="meta">Esperado <b>${i.qtd}</b>${i.found?` · Encontrado <b>${i.found}</b> · Falta <b>${i.qtd-i.found}</b>`:''}${i.ref?' · Ref. '+hl(i.ref):''}</div></div>
+    ${i.units.length?`<div class="act"><span class="qn">${i.found}<i>/${i.qtd}</i></span><button class="ok" data-a="all">OK todos</button></div>
+      <div class="units">${i.units.map((u,k)=>(!qv||norm(i.prod).includes(norm(qv))||norm(u.m).includes(norm(qv)))?`<button class="u${u.on?' on':''}" data-a="u" data-k="${k}">${hl(u.m)}</button>`:'').join('')}</div>`
+    :`<div class="act"><button class="step" data-a="-" aria-label="Menos">−</button><span class="qn">${i.found}<i>/${i.qtd}</i></span><button class="step" data-a="+" aria-label="Mais">+</button><button class="ok" data-a="all">OK</button></div>`}
+  </div>`).join(''):`<div class="empty">${qv?'Nada encontrado para "'+esc(qv)+'" nos pendentes.':'Tudo conferido! Nenhum item faltando.'}</div>`;
+  const dn=S.items.filter(doneOf);$('doneT').textContent='Conferidos ('+dn.length+')';
+  $('dl').innerHTML=dn.map(i=>`<div class="dr"><span>${i.qtd}× ${esc(i.prod)}</span><button data-id="${i.id}">Desfazer</button></div>`).join('');
+}
+function snap(){last=JSON.stringify(S.items)}
+function toast(t,u=true){$('toastT').textContent=t;$('undo').hidden=!u;$('toast').classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('on'),4000)}
+function act(it,a,k,el){
+  snap();
+  if(a==='all'){it.found=it.qtd;it.units.forEach(u=>u.on=true)}
+  else if(a==='+')it.found=Math.min(it.qtd,it.found+1);
+  else if(a==='-')it.found=Math.max(0,it.found-1);
+  else if(a==='u'){const u=it.units[k];u.on=!u.on;it.found=Math.min(it.qtd,it.units.filter(x=>x.on).length)}
+  save();
+  if(doneOf(it)){toast('Conferido: '+it.prod);if(el){el.classList.add('out');setTimeout(render,230);return}}
+  render();
+}
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const c=b.closest('.it');act(S.items[+c.dataset.id],b.dataset.a,+b.dataset.k,c)});
+$('dl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;snap();const i=S.items[+b.dataset.id];i.found=0;i.units.forEach(u=>u.on=false);save();render()});
+$('undo').onclick=()=>{if(last){S.items=JSON.parse(last);last=null;save();render()}$('toast').classList.remove('on')};
+$('q').addEventListener('input',e=>{qv=e.target.value.trim();render()});
+$('q').addEventListener('keydown',e=>{if(e.key!=='Enter'||!qv)return;e.preventDefault();const n=norm(qv);let hit=0;
+  for(const i of S.items){const k=i.units.findIndex(u=>!u.on&&(norm(u.m)===n||u.m.split('-').some(x=>norm(x)===n)));if(k>=0){act(i,'u',k);toast('Bipado: '+i.units[k].m);hit=1;break}}
+  if(!hit)toast('Não está na lista pendente: '+qv+' (pode ser sobra ou já conferido)',false);
+  e.target.value='';qv='';render()});
+
+function txt(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const miss=S.items.filter(i=>i.found<i.qtd);
+  let o=`MGN FIBRA - AUDITORIA DE ESTOQUE\n${orgName(S.est)}\nLocal SGP: ${S.est}\nData: ${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}\n${S.user?'Relatório SGP: '+S.user+'\n':''}\n`;
+  if(!miss.length)return o+'Nenhum item faltando. Organizador conferido 100%.\n';
+  o+='Faltando itens:\n\n';
+  for(const i of miss){const f=i.qtd-i.found;o+=`${f} ${i.prod}${i.found?` (esperado ${i.qtd}, encontrado ${i.found})`:''}\n`;
+    const um=i.units.filter(u=>!u.on);um.forEach((u,k)=>o+=`   MAC${k+1}: ${unitTxt(u.m)}\n`);if(i.ref)o+=`   Ref.: ${i.ref}\n`;o+='\n'}
+  const tu=miss.reduce((a,i)=>a+i.qtd-i.found,0);
+  return o+`Total faltando: ${tu} unidade(s) em ${miss.length} produto(s)\n`;
+}
+const fname=()=>'Faltantes '+orgName(S.est).replace(/[^\w\- ]/g,'')+'.txt';
+function down(){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('mP').textContent],{type:'text/plain;charset=utf-8'}));a.download=fname();document.body.appendChild(a);a.click();a.remove()}catch(e){}}
+$('txt').onclick=()=>{$('mT').textContent=fname();$('mP').textContent=txt();$('modal').classList.add('on')};
+$('mClose').onclick=close;$('mDown').onclick=down;
+$('mCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('mP').textContent);$('mCopy').textContent='Copiado!'}catch(e){$('mCopy').textContent='Selecione e copie'}setTimeout(()=>$('mCopy').textContent='Copiar',1800)};
+$('reset').onclick=()=>{try{localStorage.removeItem(key())}catch(e){}S=null;$('app').hidden=true;$('drop').hidden=false;$('q').value='';qv='';
+  $('org').firstChild.textContent='Nenhum organizador';$('orgSub').textContent='Importe o relatório do SGP para começar';$('cntN').innerHTML='0<i> / 0</i>';$('bar').style.width='0'};
+
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=e=>{if(e.target.files[0])readPdf(e.target.files[0]);e.target.value=''};
+const dz=$('drop');
+['dragenter','dragover'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('on')}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('on')}));
+dz.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)readPdf(f)});
+}
+</script>
+</body>
+</html>
