@@ -82,7 +82,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--red2);outline-o
     <div class="tools">
       <label class="search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ED1C24" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
         <input id="q" type="search" placeholder="Buscar produto, MAC ou serial" autocomplete="off"></label>
-      <button class="btnR" id="txt">Gerar TXT de faltantes</button>
+      <button class="btnR" id="txt">Gerar relatórios TXT</button>
       <button class="btnG" id="reset">Nova auditoria</button>
     </div>
     <p class="hint">Dica: com leitor de código de barras, bipe o MAC/serial na lupa — ao dar Enter o item é marcado sozinho.</p>
@@ -101,6 +101,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--red2);outline-o
 .qn{min-width:64px;text-align:center;font-weight:900;font-size:20px;white-space:nowrap}
 .qn i{font-style:normal;color:var(--mute);font-size:14px}
 .ok{background:var(--ok);color:#00170a;min-width:72px}
+.obs{grid-column:1/-1}
+.obs summary{cursor:pointer;color:var(--mute);font-size:14px;font-weight:700;min-height:32px;display:inline-flex;align-items:center;gap:6px}
+.obs summary b{color:#f5a623;font-weight:700}
+.obs textarea{display:block;width:100%;margin-top:6px;min-height:70px;background:#000;border:1px solid var(--g2);border-radius:10px;padding:10px;font:16px/1.4 Archivo,system-ui,sans-serif;color:var(--ink);resize:vertical}
+.obs textarea:focus{outline:0;border-color:var(--red)}
 .units{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
 .u{min-height:38px;padding:0 12px;background:#1a1a1a;border:1px solid var(--g2);border-radius:8px;font-weight:600;font-family:ui-monospace,Menlo,monospace;font-size:14px}
 .u.on{background:#0d2a19;border-color:var(--ok);color:var(--ok);text-decoration:line-through}
@@ -110,7 +115,7 @@ mark{background:var(--red);color:#fff;border-radius:3px;padding:0 2px}
 details.done{margin:0 0 40px;border-top:1px solid var(--line);padding-top:12px}
 details.done summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;align-items:center;color:var(--ok)}
 .dl{display:grid;gap:6px;margin-top:8px}
-.dr{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#0b0b0b;border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 12px;color:var(--mute);text-decoration:line-through}
+.dr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 10px;background:#0b0b0b;border:1px solid var(--line);border-radius:10px;padding:6px 6px 6px 12px;color:var(--mute)}.dr>span{text-decoration:line-through}
 .dr button{text-decoration:none;min-height:38px;background:#1d1d1d;border:1px solid var(--line);font-size:14px}
 </style>
     <div class="list" id="list"></div>
@@ -127,11 +132,12 @@ details.done summary{cursor:pointer;font-weight:800;min-height:44px;display:flex
 .box{background:#0e0e0e;border:1px solid var(--red);border-radius:16px;padding:20px;width:min(640px,100%);max-height:90vh;display:flex;flex-direction:column;gap:12px}
 .box h3{margin:0;font-size:22px}
 .box pre{margin:0;background:#000;border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;white-space:pre-wrap;font-size:14px;flex:1}
+.tabs{display:flex;gap:6px}.tabs button{background:#1d1d1d;border:1px solid var(--line);flex:1}.tabs button.on{background:var(--red);border-color:var(--red);color:#fff}
 .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 </style>
 <div class="toast" id="toast"><span id="toastT"></span><button id="undo">Desfazer</button></div>
 <div class="modal" id="modal"><div class="box">
-  <h3 id="mT">Faltantes</h3><pre id="mP"></pre>
+  <h3 id="mT">Faltantes</h3><div class="tabs" id="tabs"><button data-k="f">Faltantes</button><button data-k="e">Encontrados</button></div><pre id="mP"></pre>
   <div class="row"><button class="btnG" id="mClose">Fechar</button><button class="btnG" id="mCopy">Copiar</button><button class="btnR" id="mDown">Baixar TXT</button></div>
 </div></div>
 
@@ -201,16 +207,18 @@ async function readPdf(f){
     $('err').textContent='';save();show();
   }catch(e){$('err').textContent=e.message||'Erro ao ler o PDF.'}
 }
-function ask(msg){return new Promise(res=>{$('mT').textContent='Auditoria em andamento';$('mP').textContent=msg;$('mDown').textContent='Continuar';$('mCopy').hidden=true;$('mClose').textContent='Começar do zero';$('modal').classList.add('on');
+function ask(msg){return new Promise(res=>{$('mT').textContent='Auditoria em andamento';$('mP').textContent=msg;$('mDown').textContent='Continuar';$('mCopy').hidden=true;$('tabs').hidden=true;$('mClose').textContent='Começar do zero';$('modal').classList.add('on');
   $('mDown').onclick=()=>{close();res(true)};$('mClose').onclick=()=>{close();res(false)}})}
-function close(){$('modal').classList.remove('on');$('mCopy').hidden=false;$('mDown').textContent='Baixar TXT';$('mClose').textContent='Fechar';$('mClose').onclick=close;$('mDown').onclick=down}
+function close(){$('modal').classList.remove('on');$('mCopy').hidden=false;$('tabs').hidden=false;$('mDown').textContent='Baixar TXT';$('mClose').textContent='Fechar';$('mClose').onclick=close;$('mDown').onclick=down}
 
 const doneOf=i=>i.found>=i.qtd;
 const parts=m=>{const ps=m.split('-');const mac=ps.find(x=>/^[0-9a-f]{12}$/i.test(x));const sn=ps.filter(x=>x!==mac).join('-');return{mac:mac||'',sn:mac?sn:m}};
 const unitTxt=m=>{const {mac,sn}=parts(m);return mac?(sn?mac+' | SN: '+sn:mac):'SN: '+sn};
 function show(){$('drop').hidden=true;$('app').hidden=false;render()}
 function hl(t){if(!qv)return esc(t);const i=norm(t).indexOf(norm(qv));if(i<0||/[:\-\.\s]/.test(t))return esc(t);return esc(t.slice(0,i))+'<mark>'+esc(t.slice(i,i+qv.length))+'</mark>'+esc(t.slice(i+qv.length))}
-const match=i=>!qv||norm(i.prod+' '+i.ref+' '+i.units.map(u=>u.m).join(' ')).includes(norm(qv));
+const openObs=new Set();
+const obsBox=i=>`<details class="obs" data-id="${i.id}"${i.obs||openObs.has(i.id)?' open':''}><summary>Observação${i.obs?' <b>●</b>':''}</summary><textarea data-o="${i.id}" placeholder="Ex.: 2 ONTs com caixa danificada, item em outro organizador…">${esc(i.obs||'')}</textarea></details>`;
+const match=i=>!qv||norm(i.prod+' '+i.ref+' '+(i.obs||'')+' '+i.units.map(u=>u.m).join(' ')).includes(norm(qv));
 function render(){
   $('org').firstChild.textContent=orgName(S.est);
   $('orgSub').textContent=S.est+(S.user?' · Relatório SGP: '+S.user:'');
@@ -222,9 +230,10 @@ function render(){
     ${i.units.length?`<div class="act"><span class="qn">${i.found}<i>/${i.qtd}</i></span><button class="ok" data-a="all">OK todos</button></div>
       <div class="units">${i.units.map((u,k)=>(!qv||norm(i.prod).includes(norm(qv))||norm(u.m).includes(norm(qv)))?`<button class="u${u.on?' on':''}" data-a="u" data-k="${k}">${hl(u.m)}</button>`:'').join('')}</div>`
     :`<div class="act"><button class="step" data-a="-" aria-label="Menos">−</button><span class="qn">${i.found}<i>/${i.qtd}</i></span><button class="step" data-a="+" aria-label="Mais">+</button><button class="ok" data-a="all">OK</button></div>`}
+    ${obsBox(i)}
   </div>`).join(''):`<div class="empty">${qv?'Nada encontrado para "'+esc(qv)+'" nos pendentes.':'Tudo conferido! Nenhum item faltando.'}</div>`;
   const dn=S.items.filter(doneOf);$('doneT').textContent='Conferidos ('+dn.length+')';
-  $('dl').innerHTML=dn.map(i=>`<div class="dr"><span>${i.qtd}× ${esc(i.prod)}</span><button data-id="${i.id}">Desfazer</button></div>`).join('');
+  $('dl').innerHTML=dn.map(i=>`<div class="dr"><span>${i.qtd}× ${esc(i.prod)}</span><button data-id="${i.id}">Desfazer</button>${obsBox(i)}</div>`).join('');
 }
 function snap(){last=JSON.stringify(S.items)}
 function toast(t,u=true){$('toastT').textContent=t;$('undo').hidden=!u;$('toast').classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.remove('on'),4000)}
@@ -240,6 +249,8 @@ function act(it,a,k,el){
 }
 $('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const c=b.closest('.it');act(S.items[+c.dataset.id],b.dataset.a,+b.dataset.k,c)});
 $('dl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;snap();const i=S.items[+b.dataset.id];i.found=0;i.units.forEach(u=>u.on=false);save();render()});
+document.addEventListener('input',e=>{const t=e.target;if(t.matches&&t.matches('textarea[data-o]')){const i=S.items[+t.dataset.o];i.obs=t.value;save();const sm=t.closest('details').querySelector('summary');sm.innerHTML='Observação'+(t.value.trim()?' <b>●</b>':'')}});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.matches&&d.matches('details.obs')){const id=+d.dataset.id;d.open?openObs.add(id):openObs.delete(id);if(d.open)d.querySelector('textarea').focus()}},true);
 $('undo').onclick=()=>{if(last){S.items=JSON.parse(last);last=null;save();render()}$('toast').classList.remove('on')};
 $('q').addEventListener('input',e=>{qv=e.target.value.trim();render()});
 $('q').addEventListener('keydown',e=>{if(e.key!=='Enter'||!qv)return;e.preventDefault();const n=norm(qv);let hit=0;
@@ -247,20 +258,33 @@ $('q').addEventListener('keydown',e=>{if(e.key!=='Enter'||!qv)return;e.preventDe
   if(!hit)toast('Não está na lista pendente: '+qv+' (pode ser sobra ou já conferido)',false);
   e.target.value='';qv='';render()});
 
-function txt(){
-  const d=new Date(),p=n=>String(n).padStart(2,'0');
-  const miss=S.items.filter(i=>i.found<i.qtd);
-  let o=`MGN FIBRA - AUDITORIA DE ESTOQUE\n${orgName(S.est)}\nLocal SGP: ${S.est}\nData: ${p(d.getDate())}/${p(d.getMonth()+1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}\n${S.user?'Relatório SGP: '+S.user+'\n':''}\n`;
-  if(!miss.length)return o+'Nenhum item faltando. Organizador conferido 100%.\n';
-  o+='Faltando itens:\n\n';
-  for(const i of miss){const f=i.qtd-i.found;o+=`${f} ${i.prod}${i.found?` (esperado ${i.qtd}, encontrado ${i.found})`:''}\n`;
-    const um=i.units.filter(u=>!u.on);um.forEach((u,k)=>o+=`   MAC${k+1}: ${unitTxt(u.m)}\n`);if(i.ref)o+=`   Ref.: ${i.ref}\n`;o+='\n'}
-  const tu=miss.reduce((a,i)=>a+i.qtd-i.found,0);
-  return o+`Total faltando: ${tu} unidade(s) em ${miss.length} produto(s)\n`;
+let mode='f';
+const p2=n=>String(n).padStart(2,'0');
+const dt=(d=new Date())=>`${p2(d.getDate())}/${p2(d.getMonth()+1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+function txt(k){
+  const head=`MGN FIBRA - AUDITORIA DE ESTOQUE\n${orgName(S.est)}\nLocal SGP: ${S.est}\nData da auditoria: ${dt()}\n${S.user?'Relatório SGP: '+S.user+'\n':''}\n`;
+  let o=head;
+  if(k==='f'){
+    const miss=S.items.filter(i=>i.found<i.qtd);
+    if(!miss.length)return o+'Nenhum item faltando. Organizador conferido 100%.\n';
+    o+='FALTANDO ITENS:\n\n';
+    for(const i of miss){const f=i.qtd-i.found;o+=`${f} ${i.prod}${i.found?` (esperado ${i.qtd}, encontrado ${i.found})`:''}\n`;
+      i.units.filter(u=>!u.on).forEach((u,n)=>o+=`   MAC${n+1}: ${unitTxt(u.m)}\n`);if(i.ref)o+=`   Ref.: ${i.ref}\n`;if((i.obs||'').trim())o+=`   Obs.: ${i.obs.trim().replace(/\n/g,'\n         ')}\n`;o+='\n'}
+    return o+`Total faltando: ${miss.reduce((a,i)=>a+i.qtd-i.found,0)} unidade(s) em ${miss.length} produto(s)\n`;
+  }
+  const fnd=S.items.filter(i=>i.found>0);
+  if(!fnd.length)return o+'Nenhum item encontrado ainda.\n';
+  o+='ITENS ENCONTRADOS:\n\n';
+  for(const i of fnd){o+=`${i.found} ${i.prod}${i.found<i.qtd?` (esperado ${i.qtd}, faltando ${i.qtd-i.found})`:''}\n`;
+    i.units.filter(u=>u.on).forEach((u,n)=>o+=`   MAC${n+1}: ${unitTxt(u.m)}\n`);if(i.ref)o+=`   Ref.: ${i.ref}\n`;if((i.obs||'').trim())o+=`   Obs.: ${i.obs.trim().replace(/\n/g,'\n         ')}\n`;o+='\n'}
+  const tot=S.items.reduce((a,i)=>a+i.qtd,0),f=S.items.reduce((a,i)=>a+i.found,0);
+  return o+`Total encontrado: ${f} de ${tot} unidade(s) em ${fnd.length} produto(s)\n`;
 }
-const fname=()=>'Faltantes '+orgName(S.est).replace(/[^\w\- ]/g,'')+'.txt';
+const fname=()=>{const d=new Date();return (mode==='f'?'Faltantes ':'Encontrados ')+orgName(S.est).replace(/[^\w\- ]/g,'')+` ${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}.txt`};
 function down(){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('mP').textContent],{type:'text/plain;charset=utf-8'}));a.download=fname();document.body.appendChild(a);a.click();a.remove()}catch(e){}}
-$('txt').onclick=()=>{$('mT').textContent=fname();$('mP').textContent=txt();$('modal').classList.add('on')};
+function view(k){mode=k;$('mT').textContent=fname();$('mP').textContent=txt(k);$('mP').scrollTop=0;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.k===k))}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)view(b.dataset.k)});
+$('txt').onclick=()=>{view('f');$('modal').classList.add('on')};
 $('mClose').onclick=close;$('mDown').onclick=down;
 $('mCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('mP').textContent);$('mCopy').textContent='Copiado!'}catch(e){$('mCopy').textContent='Selecione e copie'}setTimeout(()=>$('mCopy').textContent='Copiar',1800)};
 $('reset').onclick=()=>{try{localStorage.removeItem(key())}catch(e){}S=null;$('app').hidden=true;$('drop').hidden=false;$('q').value='';qv='';
